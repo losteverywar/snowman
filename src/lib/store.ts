@@ -5,8 +5,15 @@ export interface Settings {
     username: string;
     depth: number;
     sound: boolean;
-    arrows: boolean;
     board: keyof typeof boards;
+    /** Piece animation in milliseconds; 0 turns it off. */
+    speed: number;
+    bestArrow: boolean;
+    secondArrow: boolean;
+    /** Suggest an alternative to the last move, or what to play next. */
+    arrowsFor: "last" | "next";
+    evalBar: boolean;
+    coordinates: boolean;
 }
 
 export const boards = {
@@ -18,12 +25,16 @@ export const boards = {
 
 const KEY = "snowman.settings";
 const defaults: Settings = {
-    username: "", depth: 14, sound: true, arrows: true, board: "walnut"
+    username: "", depth: 14, sound: true, board: "walnut", speed: 280,
+    bestArrow: true, secondArrow: true, arrowsFor: "last", evalBar: true, coordinates: true
 };
 
 function read(): Settings {
     try {
-        const saved = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+        const { arrows, ...stored } = JSON.parse(localStorage.getItem(KEY) || "{}");
+        // `arrows` was the only arrow setting in the first version
+        const old = arrows === false ? { bestArrow: false, secondArrow: false } : {};
+        const saved = { ...defaults, ...old, ...stored };
         return saved.board in boards ? saved : { ...saved, board: defaults.board };
     } catch {
         return defaults;
@@ -92,6 +103,22 @@ export const loadReview = (id: string) =>
 export const loadReviews = async () =>
     await run<Review[]>("reviews", "readonly", store => store.getAll()) || [];
 export const removeReview = (id: string) => run("reviews", "readwrite", store => store.delete(id));
+
+const SOLVED = "snowman.solved";
+
+export function loadSolved(): string[] {
+    try {
+        return JSON.parse(localStorage.getItem(SOLVED) || "[]");
+    } catch {
+        return [];
+    }
+}
+
+export function saveSolved(keys: string[]) {
+    try {
+        localStorage.setItem(SOLVED, JSON.stringify(keys));
+    } catch { /* kept for this visit only */ }
+}
 
 export const saveGames = (games: GameInfo[]) => run("games", "readwrite", store => {
     games.slice(1).forEach(game => store.put(game));

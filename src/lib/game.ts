@@ -34,6 +34,8 @@ export interface Position {
     classification?: Classification;
     accuracy?: number;
     opening?: string;
+    /** Claude's explanation of the move, if the user asked for one. */
+    note?: string;
 }
 
 /** positions[0] is the starting position; positions[n] is after ply n. */

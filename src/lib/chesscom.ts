@@ -8,7 +8,16 @@ export interface Profile {
     title?: string;
     avatar?: string;
     url?: string;
+    joined?: string;
+    followers?: number;
+    /** Two-letter country code. */
+    country?: string;
+    league?: string;
+    puzzles?: number;
+    /** Set when this is a saved copy and not live data. */
+    savedAt?: string;
     ratings: {
+        id: string;
         label: string;
         rating: number;
         best?: number;
@@ -48,6 +57,10 @@ export async function loadProfile(username: string): Promise<Profile> {
         get(id), get(`${id}/stats`), get(`${id}/games/archives`)
     ]);
 
+    return toProfile(profile, stats, archives.archives);
+}
+
+export function toProfile(profile: any, stats: any, archives: string[]): Profile {
     const ratings = [
         ["Rapid", "chess_rapid"],
         ["Blitz", "chess_blitz"],
@@ -57,6 +70,7 @@ export async function loadProfile(username: string): Promise<Profile> {
         const entry = stats[key];
         if (!entry?.last) return [];
         return [{
+            id: label.toLowerCase(),
             label,
             rating: entry.last.rating,
             best: entry.best?.rating,
@@ -73,8 +87,13 @@ export async function loadProfile(username: string): Promise<Profile> {
         title: profile.title,
         avatar: profile.avatar,
         url: profile.url,
+        joined: profile.joined && new Date(profile.joined * 1000).toISOString(),
+        followers: profile.followers,
+        country: profile.country?.split("/").pop(),
+        league: profile.league,
+        puzzles: stats.tactics?.highest?.rating,
         ratings,
-        months: (archives.archives as string[])
+        months: archives
             .map(url => url.split("/").slice(-2).join("/"))
             .reverse()
     };
@@ -134,4 +153,19 @@ export function formatTimeControl(control?: string) {
     if (!base) return control;
     const main = base < 60 ? `${base} sec` : `${base / 60} min`;
     return increment ? `${base < 60 ? base + "s" : base / 60}+${increment}` : main;
+}
+
+/** A saved copy of a profile, for hosts where Chess.com can't be reached. */
+export async function loadSavedProfile(): Promise<Profile | null> {
+    try {
+        const response = await fetch("./profile.json");
+        if (!response.ok) return null;
+        const saved = await response.json();
+        return {
+            ...toProfile(saved.profile, saved.stats, saved.archives),
+            avatar: saved.avatar, savedAt: saved.savedAt
+        };
+    } catch {
+        return null;
+    }
 }

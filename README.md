@@ -3,12 +3,15 @@
 Reviews your chess games in the browser with Stockfish 17. Enter your Chess.com
 username, pick a game, and every move is rated and explained.
 
-- **Chess.com games:** profile, ratings and monthly games by username, with no password. Search and filter by time control, result and colour.
-- **Any other game:** paste a PGN or open a PGN file.
-- **Game review:** move ratings from Brilliant to Blunder, accuracy per player and game phase, evaluation graph, and the better move with a short explanation.
+- **Chess.com games:** profile, ratings and all monthly games by username, with no password.
+- **Any other game:** paste a PGN, or open one or several PGN files.
+- **Game review:** move ratings from Brilliant to Blunder, accuracy per player and game phase, an evaluation graph and explanations.
+- **Arrows:** best and second-best move, for the last move or the next one, and arrows that you draw yourself.
 - **Explore:** move the pieces at any point to try your own ideas with live engine lines.
-- **Retry mistakes:** go back to each mistake and find a better move, with hints.
-- **Saved reviews:** kept in your browser, on your device.
+- **Coach:** finds the most common mistakes in your reviewed games and turns them into training positions, with hints.
+- **Stats:** rating graphs per time control, openings, habits, opponents and a year wrapped.
+- **Profile:** ratings, records, day streak and milestones.
+- **Saved on your device:** games and reviews stay in your browser.
 
 Keyboard: arrow keys step through moves, Home and End jump, F flips the board.
 
@@ -23,6 +26,11 @@ npm run dev
 
 Then open the address it prints. `npm run build` creates a static site in `dist/`
 that any web host can serve. `npm test` runs the tests.
+
+`npm run build:artifact` creates a version for Claude artifacts in `dist-artifact/`.
+Pages there can't contact Chess.com, so games come from PGN files. It shows a saved
+profile if you add a `profile.json` with `profile`, `stats` and `archives` from the
+Chess.com API, plus `avatar` and `savedAt`. When it runs there, Claude can explain moves.
 
 ## Put it online
 

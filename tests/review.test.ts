@@ -4,7 +4,10 @@ import { parseInfo, terminalLines } from "../src/engine/engine";
 import { classifyPositions } from "../src/engine/review";
 import { explain, formatEvaluation, whiteChances } from "../src/lib/analysis";
 import { formatTimeControl, toGame } from "../src/lib/chesscom";
-import { buildPositions, openingFromUrl, parseGame, parseGames } from "../src/lib/game";
+import { buildPositions, openingFromUrl, parseGame, parseGames, type GameInfo } from "../src/lib/game";
+import { mergeGames } from "../src/lib/library";
+import { computeStats, dayStreaks, milestones, moveCount, openingFamily } from "../src/lib/stats";
+import { diagnose, estimateRating, explainMore } from "../src/lib/analysis";
 import { samplePgn } from "../src/lib/sample";
 
 const cp = (fen: string, score: number, pv: string) =>
@@ -97,5 +100,62 @@ describe("evaluation", () => {
         expect(rated[5].classification).toBe(Classification.BLUNDER);
         expect(explain(rated[5], rated[4])[0]).toContain("Rxh7, taking a queen");
         expect(rated[5].accuracy).toBeLessThan(20);
+    });
+});
+
+describe("statistics", () => {
+    const game = (id: string, date: string, rating: number, won: boolean): GameInfo => ({
+        id, date: `${date}T12:00:00`, url: `https://www.chess.com/game/live/${id}`,
+        pgn: "1. e4 {[%clk 0:02:50]} 1... e5 {[%clk 0:02:40]} 2. Nf3 {[%clk 0:02:30]} 1-0",
+        white: { name: "Anna", rating }, black: { name: "Ben", rating: 1200 },
+        result: won ? "white" : "black", timeClass: "blitz", timeControl: "180",
+        opening: "Sicilian Defense Open Najdorf"
+    });
+    const games = [
+        game("4", "2026-03-05", 1105, true), game("3", "2026-03-02", 1090, true),
+        game("2", "2026-03-01", 980, false), game("1", "2026-02-28", 990, true)
+    ];
+
+    it("counts results, openings, ratings and time", () => {
+        const stats = computeStats(games, "anna");
+        expect(stats.tally).toEqual({ win: 3, draw: 0, loss: 1 });
+        expect(stats.openings[0]).toMatchObject({ name: "Sicilian Defense", games: 4 });
+        expect(stats.ratings[0]).toMatchObject({ start: 990, end: 1105, peak: 1105 });
+        expect(stats.bestStreak).toBe(2);
+        expect(stats.seconds).toBe(4 * 50);
+        expect(computeStats(games, "someone").games).toBe(0);
+    });
+
+    it("finds streaks across months and rating milestones", () => {
+        expect(dayStreaks(games, new Date("2026-03-06T10:00"))).toEqual({ longest: 3, current: 1 });
+        expect(dayStreaks(games, new Date("2026-03-09T10:00")).current).toBe(0);
+        expect(milestones(games, "Anna").map(entry => entry.title)).toEqual(["Blitz 1100", "Blitz 1000"]);
+    });
+
+    it("reads move counts and opening families", () => {
+        expect(moveCount(games[0])).toBe(2);
+        expect(openingFamily("Queens Pawn Opening Zukertort")).toBe("Queens Pawn Opening");
+        expect(openingFamily("Caro-Kann Defense: Advance")).toBe("Caro-Kann Defense");
+    });
+
+    it("adds only games that are new", () => {
+        const { fresh, all } = mergeGames(games.slice(1), [{ ...games[1], id: "other" }, games[0]]);
+        expect(fresh.map(entry => entry.id)).toEqual(["4"]);
+        expect(all[0].id).toBe("4");
+        expect(all).toHaveLength(4);
+    });
+});
+
+describe("coaching", () => {
+    it("names the reason for a weak move", () => {
+        const positions = buildPositions("1. f3 e5 2. g4 *");
+        positions[2].lines = [cp(positions[2].fen, 0, "e2e4")];
+        positions[3].lines = [parseInfo("info depth 14 seldepth 2 multipv 1 score mate 1 nodes 1 pv d8h4", positions[3].fen)!];
+        expect(diagnose(positions[3], positions[2])).toBe("allowsMate");
+        expect(explainMore(positions[3], positions[2])[0].text).toBe("g4 moves the pawn to g4.");
+    });
+
+    it("gives no rating estimate for a very short game", () => {
+        expect(estimateRating(buildPositions("1. e4 e5 *"), "white")).toBeUndefined();
     });
 });
