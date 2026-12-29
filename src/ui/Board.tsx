@@ -56,6 +56,7 @@ export const Board = memo(function Board(props: Props) {
             setPromotion({ from, to });
             return false;
         }
+        setSelected(null);
         onMove(new Chess(fen).move({ from, to, promotion: piece }));
         return true;
     }

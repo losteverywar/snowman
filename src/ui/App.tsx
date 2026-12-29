@@ -23,12 +23,15 @@ const reviewId = () => {
     const id = location.hash.match(/^#review-(.+)$/)?.[1];
     return id && decodeURIComponent(id);
 };
-const pageFromHash = () =>
-    pages.find(page => location.hash == `#${page.id}`)?.id || "home";
+/** "#coach-puzzles" is the page "coach" with the part "puzzles". */
+const pageFromHash = () => {
+    const [, name, part = ""] = location.hash.match(/^#([a-z]+)-?(.*)$/) || [];
+    return { id: pages.find(page => page.id == name)?.id || "home" as const, part };
+};
 
 export function App() {
     const library = useLibrary();
-    const [page, setPage] = useState<typeof pages[number]["id"]>(pageFromHash);
+    const [page, setPage] = useState(pageFromHash);
     const [review, setReview] = useState<Review | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -59,7 +62,7 @@ export function App() {
     }, []);
 
     const links = pages.map(({ id, label, icon: Icon }) =>
-        <a key={id} href={`#${id}`} aria-current={!review && page == id ? "page" : undefined}>
+        <a key={id} href={`#${id}`} aria-current={!review && page.id == id ? "page" : undefined}>
             <Icon size={21} /> <span>{label}</span></a>);
 
     return <div className={review ? "app in-review" : "app"}>
@@ -71,13 +74,13 @@ export function App() {
         </header>
         <main>
             {review
-                ? <ReviewPage key={review.game.id} initial={review} back={`#${page}`}
+                ? <ReviewPage key={review.game.id} initial={review} back={`#${page.id}`}
                     onSaved={library.refreshReviews} onSettings={() => setSettingsOpen(true)} />
                 : !library.ready ? <p className="page muted">Loading…</p>
-                : page == "games" ? <Games library={library} onOpen={openGame} />
-                : page == "coach" ? <CoachPage library={library} />
-                : page == "stats" ? <Stats library={library} onOpen={openGame} />
-                : page == "profile" ? <Profile library={library} onOpen={openGame} />
+                : page.id == "games" ? <Games library={library} onOpen={openGame} />
+                : page.id == "coach" ? <CoachPage library={library} part={page.part} />
+                : page.id == "stats" ? <Stats library={library} onOpen={openGame} />
+                : page.id == "profile" ? <Profile library={library} onOpen={openGame} />
                 : <Home library={library} onOpen={openGame} />}
         </main>
         <footer>

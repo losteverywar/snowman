@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { RefreshCw } from "lucide-react";
+import { Download, GraduationCap, Puzzle, RefreshCw } from "lucide-react";
 import type { GameInfo } from "../lib/game";
 import { coachReport } from "../lib/coach";
 import { OFFLINE, type Library } from "../lib/library";
@@ -33,6 +33,13 @@ export function SyncButton({ library }: { library: Library }) {
             <RefreshCw size={18} /> Sync</button>
         <button type="button" disabled={!!sync} onClick={() => syncGames(true)}>
             {sync && sync.total > 1 ? `Month ${sync.done + 1} of ${sync.total}` : "Get all games"}</button>
+        {library.games.length > 0 && <button type="button" disabled={!!sync} onClick={() => {
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(new Blob([library.games.map(game => game.pgn).join("\n\n")], { type: "text/plain" }));
+            link.download = `${library.username}-games.pgn`;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        }}><Download size={18} /> Save as one file</button>}
     </div>;
 }
 
@@ -54,7 +61,7 @@ export function Home({ library, onOpen }: { library: Library; onOpen: (game: Gam
                     : "Bring in a game, and Stockfish checks every move."}</p>
             <div className="row">
                 {top
-                    ? <a className="button dark" href="#coach">Train on it</a>
+                    ? <a className="button dark" href="#coach-games">Train on it</a>
                     : latest && <button type="button" className="dark" onClick={() => onOpen(latest)}>Review newest game</button>}
                 {username && <button type="button" className="quiet" aria-expanded={editing}
                     onClick={() => setEditing(!editing)}>Change username</button>}
@@ -68,6 +75,10 @@ export function Home({ library, onOpen }: { library: Library; onOpen: (game: Gam
                 <small>{rating.best ? `Best ${rating.best}` : ""}</small>
             </div>)}
         </dl>}
+        <div className="shortcuts">
+            <a className="button" href="#coach-learn"><GraduationCap size={22} /> Lessons</a>
+            <a className="button" href="#coach-puzzles"><Puzzle size={22} /> Daily puzzles</a>
+        </div>
         {(games.length > 0 || !OFFLINE) && <section>
             <div className="section-head"><h2>Recent games</h2><SyncButton library={library} /></div>
             {games.length

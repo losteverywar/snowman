@@ -1,22 +1,44 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { claudeError, planPrompt, useClaude } from "../lib/claude";
-import { coachReport } from "../lib/coach";
+import { coachReport, type CoachReport } from "../lib/coach";
+import { lessons } from "../lib/lessons";
 import type { Library } from "../lib/library";
 import { message } from "../lib/library";
 import { playerSide } from "../lib/stats";
 import { loadSolved, saveReview, useSettings } from "../lib/store";
 import { reviewGame } from "../engine/review";
 import { Coach } from "./Coach";
+import { LessonList, Puzzles } from "./Learn";
+import { LessonPage } from "./LessonPage";
 import { Trainer } from "./Trainer";
 
 const SESSION = 10;
 
-export function CoachPage({ library }: { library: Library }) {
+const parts = [["learn", "Lessons"], ["puzzles", "Puzzles"], ["games", "My games"]] as const;
+
+/** The address picks the part: #coach-puzzles, or #coach-lesson-fork. */
+export function CoachPage({ library, part }: { library: Library; part: string }) {
+    const report = useMemo(() => coachReport(library.reviews, library.username), [library.reviews, library.username]);
+    const lesson = lessons.find(entry => part == `lesson-${entry.id}`);
+    if (lesson) {
+        return <LessonPage key={lesson.id} lesson={lesson} onClose={() => { location.hash = "coach-learn"; }}
+            onOpen={id => { location.hash = `coach-lesson-${id}`; }} />;
+    }
+    const current = parts.find(([id]) => id == part)?.[0] || "learn";
+    return <div className="page">
+        <nav className="segments" aria-label="Coach">{parts.map(([id, label]) =>
+            <a key={id} href={`#coach-${id}`} aria-current={current == id ? "page" : undefined}>{label}</a>)}</nav>
+        {current == "learn" && <LessonList onOpen={id => { location.hash = `coach-lesson-${id}`; }} />}
+        {current == "puzzles" && <Puzzles weaknesses={report?.weaknesses.map(entry => entry.id) || []} />}
+        {current == "games" && <MyGames library={library} report={report} />}
+    </div>;
+}
+
+function MyGames({ library, report }: { library: Library; report: CoachReport | null }) {
     const { username, games, reviews, refreshReviews } = library;
     const { depth } = useSettings();
     const sample = useClaude();
-    const report = useMemo(() => coachReport(reviews, username), [reviews, username]);
     const [training, setTraining] = useState<string | null>(null);
     const [plan, setPlan] = useState({ text: "", busy: false, error: "" });
     const [batch, setBatch] = useState<{ game: number; total: number; share: number } | null>(null);
@@ -54,7 +76,7 @@ export function CoachPage({ library }: { library: Library }) {
     }, [training]);
 
     if (session.length) {
-        return <div className="page wide-page">
+        return <div className="training">
             <div className="section-head"><h1>Training</h1>
                 <button type="button" onClick={() => setTraining(null)}>Stop</button></div>
             <Trainer tasks={session} showGame onDone={() => setTraining(null)} />
@@ -75,7 +97,7 @@ export function CoachPage({ library }: { library: Library }) {
     }
 
     const top = report?.weaknesses[0];
-    return <div className="page">
+    return <>
         <Coach>
             <h1>{top ? `Your biggest weakness: ${top.label.toLowerCase()}` : report ? "No clear weakness yet" : "I find what costs you points"}</h1>
             <p>{top
@@ -127,5 +149,5 @@ export function CoachPage({ library }: { library: Library }) {
                     {plan.busy ? "Writing…" : plan.text ? "Write a new plan" : "Ask Claude for a plan"}</button>
             </section>}
         </>}
-    </div>;
+    </>;
 }

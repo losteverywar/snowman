@@ -8,6 +8,10 @@ import { buildPositions, openingFromUrl, parseGame, parseGames, type GameInfo } 
 import { mergeGames } from "../src/lib/library";
 import { computeStats, dayStreaks, milestones, moveCount, openingFamily } from "../src/lib/stats";
 import { diagnose, estimateRating, explainMore } from "../src/lib/analysis";
+import file from "../public/puzzles.json";
+import { Chess } from "chess.js";
+import { chapters, lessons } from "../src/lib/lessons";
+import { afterPuzzle, dailyItems, emptyLearning, isOpen, nextLesson, pickPuzzles, topics, trainingStreak, type Puzzle } from "../src/lib/learn";
 import { samplePgn } from "../src/lib/sample";
 
 const cp = (fen: string, score: number, pv: string) =>
@@ -157,5 +161,65 @@ describe("coaching", () => {
 
     it("gives no rating estimate for a very short game", () => {
         expect(estimateRating(buildPositions("1. e4 e5 *"), "white")).toBeUndefined();
+    });
+});
+
+describe("lessons and puzzles", () => {
+    const puzzles: Puzzle[] = (file.puzzles as any[]).map(([id, fen, moves, rating, list]) =>
+        ({ id, fen, moves, rating, themes: list.map((index: number) => file.themes[index]) }));
+    const puzzle = puzzles[0];
+    const monday = new Date("2026-06-01T10:00");
+    const later = (days: number) => new Date(+monday + days * 86400000);
+
+    it("has only legal lines, with a note for each of the learner's moves", () => {
+        for (const part of lessons.flatMap(lesson => lesson.parts)) {
+            const board = part.fen ? new Chess(part.fen) : new Chess();
+            const moves = part.moves?.split(" ") || [];
+            moves.slice(0, -1).forEach(move => board.move(move));
+            for (const move of part.also || []) expect(board.moves()).toContain(move);
+            if (moves.length) board.move(moves[moves.length - 1]);
+            const own = moves.filter((_, index) => (index % 2 == 0) != !!part.opponentFirst);
+            expect(part.notes?.length || 0, part.text).toBe(own.length);
+        }
+    });
+
+    it("has enough puzzles for every lesson and topic", () => {
+        for (const theme of [...lessons.flatMap(lesson => lesson.themes), ...Object.keys(topics)]) {
+            expect(topics[theme], theme).toBeTruthy();
+            expect(puzzles.filter(entry => entry.themes.includes(theme)).length, theme).toBeGreaterThan(20);
+        }
+    });
+
+    it("moves the level and brings missed puzzles back", () => {
+        const missed = afterPuzzle(emptyLearning(), puzzle, "fork", false, monday);
+        expect(missed.rating).toBeLessThan(1200);
+        expect(dailyItems(puzzles, missed, [], monday)).toHaveLength(10);
+        expect(dailyItems(puzzles, missed, [], monday).some(item => item.puzzle.id == puzzle.id)).toBe(false);
+        expect(dailyItems(puzzles, missed, [], later(1))[0].puzzle.id).toBe(puzzle.id);
+        const right = afterPuzzle(missed, puzzle, "fork", true, later(1));
+        expect(right.rating).toBeGreaterThan(missed.rating);
+        expect(dailyItems(puzzles, right, [], later(3))[0].puzzle.id).not.toBe(puzzle.id);
+        expect(dailyItems(puzzles, right, [], later(4))[0].puzzle.id).toBe(puzzle.id);
+        expect(trainingStreak(right, later(1))).toBe(2);
+        expect(trainingStreak(right, later(3))).toBe(0);
+    });
+
+    it("picks new puzzles near the level, without repeats", () => {
+        const first = pickPuzzles(puzzles, ["fork"], [1000, 1000, 1000], []);
+        expect(new Set(first.map(entry => entry.id)).size).toBe(3);
+        for (const entry of first) expect(Math.abs(entry.rating - 1000)).toBeLessThan(120);
+        const again = pickPuzzles(puzzles, ["fork"], [1000], first.map(entry => entry.id));
+        expect(first).not.toContain(again[0]);
+    });
+
+    it("opens lessons in order inside a chapter", () => {
+        const [one, two] = chapters[0].lessons;
+        const state = emptyLearning();
+        expect(isOpen(state, one.id)).toBe(true);
+        expect(isOpen(state, two.id)).toBe(false);
+        expect(chapters.every(chapter => isOpen(state, chapter.lessons[0].id))).toBe(true);
+        const after = { ...state, lessons: { [one.id]: 3 } };
+        expect(isOpen(after, two.id)).toBe(true);
+        expect(nextLesson(after)?.id).toBe(two.id);
     });
 });
