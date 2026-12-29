@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Lock } from "lucide-react";
 import { DAILY, dailyItems, isOpen, loadPuzzles, nextLesson, topicItems, topics, trainingStreak, useLearning, weakestTopic, type Item } from "../lib/learn";
 import type { Problem } from "../lib/analysis";
 import { chapters, lessons } from "../lib/lessons";
 import { message } from "../lib/library";
 import { dayKey } from "../lib/stats";
-import { Coach } from "./Coach";
+import { Feature } from "./Feature";
 import { PuzzleSession } from "./PuzzleSession";
 import { RatingChart } from "./RatingChart";
 
@@ -16,15 +16,15 @@ export function LessonList({ onOpen }: { onOpen: (id: string) => void }) {
     const done = lessons.filter(lesson => lesson.id in state.lessons).length;
 
     return <>
-        <Coach>
-            <h1>{next ? next.title : "You finished every lesson"}</h1>
+        <Feature fen={next?.parts[0].fen} flipped={!!next?.parts[0].fen && (next.parts[0].fen.split(" ")[1] == "b") != !!next.parts[0].opponentFirst}>
+            <small>{done} of {lessons.length} lessons finished</small>
+            <h2>{next ? next.title : "You finished every lesson"}</h2>
             <p>{next ? next.goal : "Keep your level with the daily training."}</p>
             {next
-                ? <button type="button" className="dark" onClick={() => onOpen(next.id)}>{done ? "Continue" : "Start the first lesson"}</button>
-                : <a className="button dark" href="#coach-puzzles">Go to the puzzles</a>}
-        </Coach>
-        <div className="progress"><p><b>Your path</b><span>{done} of {lessons.length} lessons</span></p>
-            <progress value={done} max={lessons.length} aria-label="Finished lessons" /></div>
+                ? <button type="button" className="primary" onClick={() => onOpen(next.id)}>{done ? "Continue" : "Start the first lesson"}</button>
+                : <a className="button primary" href="#coach-daily">Go to the puzzles</a>}
+        </Feature>
+        <progress value={done} max={lessons.length} aria-label="Finished lessons" />
         <div className="chapters">{chapters.map((chapter, number) => <section className="card" key={chapter.id}>
             <div><h2>{number + 1}. {chapter.title}</h2><p className="muted">{chapter.about}</p></div>
             <div className="lesson-list">{chapter.lessons.map((lesson, index) => {
@@ -40,7 +40,7 @@ export function LessonList({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 /** Daily training, single topics and the puzzle level. */
-export function Puzzles({ weaknesses }: { weaknesses: Problem[] }) {
+export function Puzzles({ weaknesses, startNow }: { weaknesses: Problem[]; startNow?: boolean }) {
     const state = useLearning();
     const [session, setSession] = useState<{ items: Item[]; title: string } | null>(null);
     const [result, setResult] = useState<boolean[] | null>(null);
@@ -61,13 +61,20 @@ export function Puzzles({ weaknesses }: { weaknesses: Problem[] }) {
         }
     }
 
+    // #coach-daily goes straight to the first puzzle
+    useEffect(() => {
+        if (startNow) start();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [startNow]);
+    const leave = () => { if (startNow) location.hash = "coach-puzzles"; };
+
     if (session) {
         return <div className="training lesson">
             <div className="section-head"><h1>{session.title}</h1>
-                <button type="button" onClick={() => setSession(null)}>Stop</button></div>
+                <button type="button" onClick={() => { setSession(null); leave(); }}>Stop</button></div>
             <PuzzleSession items={session.items} lastLabel="Finish"
                 heading={index => `Puzzle ${index + 1} of ${session.items.length}. Checks first, then captures, then threats.`}
-                onDone={results => { setResult(results); setSession(null); scrollTo(0, 0); }} />
+                onDone={results => { setResult(results); setSession(null); leave(); scrollTo(0, 0); }} />
         </div>;
     }
 
@@ -76,14 +83,14 @@ export function Puzzles({ weaknesses }: { weaknesses: Problem[] }) {
     const series = state.history.map(entry => ({ date: new Date(entry.date), rating: entry.rating }));
 
     return <>
-        <Coach>
+        <section className="lead">
             <h1>{result ? `${result.filter(Boolean).length} of ${result.length} right` : today >= DAILY ? "Done for today" : "Daily training"}</h1>
             <p>{result
                 ? "Counted without hints or wrong moves. The ones you missed come back in the next days."
                 : today >= DAILY ? `You did ${today} puzzles today. You can always do more.`
                     : `${DAILY} puzzles, about 10 minutes.${weaknesses.length ? " Some are chosen from the mistakes in your own games." : ""} Look for the move before you touch a piece.`}</p>
-            <button type="button" className="dark" onClick={() => start()}>{result || today >= DAILY ? "Train more" : "Start"}</button>
-        </Coach>
+            <button type="button" className="primary" onClick={() => start()}>{result || today >= DAILY ? "Train more" : "Start"}</button>
+        </section>
         {error && <p className="error" role="alert">{error}</p>}
         <dl className="figures">
             <div><dt>Puzzle level</dt><dd>{state.rating}</dd><small>{state.tries < 20 ? "Still finding your level" : "Follows your results"}</small></div>

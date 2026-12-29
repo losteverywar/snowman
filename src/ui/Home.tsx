@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { Download, GraduationCap, Puzzle, RefreshCw } from "lucide-react";
+import { ChevronRight, Download, Mail, Puzzle, Rabbit, RefreshCw, Target, Timer, Zap } from "lucide-react";
 import type { GameInfo } from "../lib/game";
 import { coachReport } from "../lib/coach";
 import { OFFLINE, type Library } from "../lib/library";
 import { updateSettings } from "../lib/store";
-import { Coach } from "./Coach";
+import { DAILY, nextLesson, useLearning } from "../lib/learn";
+import { lessons } from "../lib/lessons";
+import { dayKey } from "../lib/stats";
+import { Feature } from "./Feature";
 import { GameRow } from "./GameRow";
-import { MonthFiles, PasteGame } from "./ImportPanel";
+import { AddGames } from "./ImportPanel";
 
-export function UserForm({ library }: { library: Library }) {
+export function UserForm({ library }: { library: Pick<Library, "username"> }) {
     const [entry, setEntry] = useState(library.username);
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -43,53 +46,57 @@ export function SyncButton({ library }: { library: Library }) {
     </div>;
 }
 
+const speedIcons = { rapid: Timer, blitz: Zap, bullet: Rabbit, daily: Mail };
+
 export function Home({ library, onOpen }: { library: Library; onOpen: (game: GameInfo) => void }) {
     const { username, games, reviews, profile, error } = library;
-    const [editing, setEditing] = useState(false);
+    const learning = useLearning();
     const byId = new Map(reviews.map(review => [review.game.id, review]));
-    const latest = games[0];
-    const report = coachReport(reviews, username);
-    const top = report?.weaknesses[0];
+    const top = coachReport(reviews, username)?.weaknesses[0];
+    const lesson = nextLesson(learning);
+    const finished = lessons.filter(entry => entry.id in learning.lessons).length;
+    const solved = learning.days[dayKey(new Date())] || 0;
+    const fen = lesson?.parts[0].fen;
 
-    return <div className="page">
-        <Coach>
-            <h1>{username ? `Hi ${username}` : "Learn from every game"}</h1>
-            <p>{top
-                ? `Your biggest weakness so far: ${top.label.toLowerCase()}. ${top.advice}`
-                : latest
-                    ? "Review a few games, and I'll find what costs you the most points."
-                    : "Bring in a game, and Stockfish checks every move."}</p>
-            <div className="row">
-                {top
-                    ? <a className="button dark" href="#coach-games">Train on it</a>
-                    : latest && <button type="button" className="dark" onClick={() => onOpen(latest)}>Review newest game</button>}
-                {username && <button type="button" className="quiet" aria-expanded={editing}
-                    onClick={() => setEditing(!editing)}>Change username</button>}
-            </div>
-        </Coach>
-        {(!username || editing) && <UserForm key={username} library={library} />}
+    return <div className="page home">
+        {username
+            ? <a className="identity" href="#profile">
+                {profile?.avatar
+                    ? <img src={profile.avatar} alt="" width="52" height="52" />
+                    : <span className="initial" aria-hidden="true">{username[0].toUpperCase()}</span>}
+                <span><b>{username}</b><small>{games.length
+                    ? `${games.length} games, ${reviews.length} reviewed` : profile?.name || "No games added yet"}</small></span>
+                <ChevronRight size={20} />
+            </a>
+            : <UserForm library={library} />}
         {error && <p className="error" role="alert">{error}</p>}
-        {profile && profile.ratings.length > 0 && <dl className="figures">
-            {profile.ratings.map(rating => <div key={rating.label}>
-                <dt>{rating.label}</dt><dd>{rating.rating}</dd>
-                <small>{rating.best ? `Best ${rating.best}` : ""}</small>
-            </div>)}
-        </dl>}
-        <div className="shortcuts">
-            <a className="button" href="#coach-learn"><GraduationCap size={22} /> Lessons</a>
-            <a className="button" href="#coach-puzzles"><Puzzle size={22} /> Daily puzzles</a>
+        {profile && profile.ratings.length > 0 && <a className="ratings" href="#stats" aria-label="Ratings, open stats">
+            {profile.ratings.map(rating => {
+                const Icon = speedIcons[rating.id as keyof typeof speedIcons] || Timer;
+                return <span key={rating.id}><Icon size={22} className={rating.id} /><b>{rating.rating}</b><small>{rating.label}</small></span>;
+            })}
+        </a>}
+        <Feature fen={fen} flipped={!!fen && (fen.split(" ")[1] == "b") != !!lesson?.parts[0].opponentFirst}>
+            <small>{lesson ? `Lesson ${finished + 1} of ${lessons.length}` : "All lessons finished"}</small>
+            <h2>{lesson ? lesson.title : "Keep your level"}</h2>
+            <p>{lesson ? lesson.goal : "A few puzzles a day are enough."}</p>
+            <a className="button primary" href={lesson ? `#coach-lesson-${lesson.id}` : "#coach-daily"}>
+                {lesson ? finished ? "Continue" : "Start" : "Train"}</a>
+        </Feature>
+        <div className="rows">
+            <a href="#coach-daily"><Puzzle size={22} /><span><b>Daily puzzles</b>
+                <small>{solved >= DAILY ? `Done, ${solved} solved today` : `${solved} of ${DAILY} today`}</small></span><ChevronRight size={18} /></a>
+            <a href="#coach-games"><Target size={22} /><span><b>My mistakes</b>
+                <small>{top ? `Most costly: ${top.label.toLowerCase()}` : "Review games to find your weak spots"}</small></span><ChevronRight size={18} /></a>
         </div>
         {(games.length > 0 || !OFFLINE) && <section>
-            <div className="section-head"><h2>Recent games</h2><SyncButton library={library} /></div>
+            <div className="section-head"><h2>Recent games</h2>{games.length > 5 && <a href="#games">All {games.length}</a>}</div>
+            <SyncButton library={library} />
             {games.length
                 ? <div className="games">{games.slice(0, 5).map(game => <GameRow key={game.id} game={game}
                     username={username} review={byId.get(game.id)} onOpen={onOpen} />)}</div>
                 : <p className="muted">{library.sync ? "Loading games…" : "No games yet."}</p>}
-            {games.length > 5 && <a className="button wide" href="#games">All {games.length} games</a>}
         </section>}
-        <div className="split">
-            <PasteGame library={library} onOpen={onOpen} />
-            <MonthFiles library={library} />
-        </div>
+        <AddGames library={library} onOpen={onOpen} />
     </div>;
 }

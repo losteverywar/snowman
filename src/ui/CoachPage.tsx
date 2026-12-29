@@ -8,7 +8,6 @@ import { message } from "../lib/library";
 import { playerSide } from "../lib/stats";
 import { loadSolved, saveReview, useSettings } from "../lib/store";
 import { reviewGame } from "../engine/review";
-import { Coach } from "./Coach";
 import { LessonList, Puzzles } from "./Learn";
 import { LessonPage } from "./LessonPage";
 import { Trainer } from "./Trainer";
@@ -25,12 +24,12 @@ export function CoachPage({ library, part }: { library: Library; part: string })
         return <LessonPage key={lesson.id} lesson={lesson} onClose={() => { location.hash = "coach-learn"; }}
             onOpen={id => { location.hash = `coach-lesson-${id}`; }} />;
     }
-    const current = parts.find(([id]) => id == part)?.[0] || "learn";
+    const current = part == "daily" ? "puzzles" : parts.find(([id]) => id == part)?.[0] || "learn";
     return <div className="page">
         <nav className="segments" aria-label="Coach">{parts.map(([id, label]) =>
             <a key={id} href={`#coach-${id}`} aria-current={current == id ? "page" : undefined}>{label}</a>)}</nav>
         {current == "learn" && <LessonList onOpen={id => { location.hash = `coach-lesson-${id}`; }} />}
-        {current == "puzzles" && <Puzzles weaknesses={report?.weaknesses.map(entry => entry.id) || []} />}
+        {current == "puzzles" && <Puzzles startNow={part == "daily"} weaknesses={report?.weaknesses.map(entry => entry.id) || []} />}
         {current == "games" && <MyGames library={library} report={report} />}
     </div>;
 }
@@ -98,15 +97,15 @@ function MyGames({ library, report }: { library: Library; report: CoachReport | 
 
     const top = report?.weaknesses[0];
     return <>
-        <Coach>
+        <section className="lead">
             <h1>{top ? `Your biggest weakness: ${top.label.toLowerCase()}` : report ? "No clear weakness yet" : "I find what costs you points"}</h1>
             <p>{top
                 ? `It caused ${Math.round(top.share * 100)}% of the winning chances you lost. ${top.advice}`
                 : report ? "You made no mistakes in the games you have reviewed. Review more games to get a better picture."
                     : "Review some of your own games first. Then I group your mistakes and build training from them."}</p>
-            {top && <button type="button" className="dark" onClick={() => setTraining("all")}>
+            {top && <button type="button" className="primary" onClick={() => setTraining("all")}>
                 Train on {Math.min(SESSION, report!.training.length)} {report!.training.length == 1 ? "position" : "positions"}</button>}
-        </Coach>
+        </section>
 
         {(waiting.length > 0 || batch) && <section className="card">
             <h2>{report ? "Review more games" : "Start with your newest games"}</h2>
@@ -114,7 +113,7 @@ function MyGames({ library, report }: { library: Library; report: CoachReport | 
                 ? <div className="progress" role="status"><p><b>Checking game {batch.game} of {batch.total}</b><span>{Math.round(batch.share * 100)}%</span></p>
                     <progress value={batch.share} aria-label="Analysis progress" /><small>Keep this page open.</small></div>
                 : <><p>Stockfish checks them one after another on your device. The more games, the better the advice.</p>
-                    <button type="button" className="primary" onClick={reviewMore}>
+                    <button type="button" className={top ? "" : "primary"} onClick={reviewMore}>
                         Review {waiting.length == 1 ? "1 game" : `${waiting.length} games`}</button></>}
             {error && <p className="error" role="alert">{error}</p>}
         </section>}

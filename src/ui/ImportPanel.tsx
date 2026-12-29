@@ -12,9 +12,25 @@ interface Props {
 
 const now = new Date();
 const FIRST_YEAR = 2007;
+const FETCHED = "snowman.fetched";
+const monthName = (key: string) => new Date(Number(key.slice(0, 4)), Number(key.slice(5)) - 1)
+    .toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+/** Two ways to add games, one at a time on screen. */
+export function AddGames({ library, onOpen }: Props) {
+    const [way, setWay] = useState<"months" | "one">("months");
+    return <section className="add" id="add">
+        <h2>Add games</h2>
+        <div className="segments">
+            <button type="button" aria-pressed={way == "months"} onClick={() => setWay("months")}>All my games</button>
+            <button type="button" aria-pressed={way == "one"} onClick={() => setWay("one")}>One game</button>
+        </div>
+        {way == "months" ? <MonthFiles library={library} /> : <PasteGame library={library} onOpen={onOpen} />}
+    </section>;
+}
 
 /** Paste one game to review it straight away. */
-export function PasteGame({ library, onOpen }: Props) {
+function PasteGame({ library, onOpen }: Props) {
     const { username, addGames } = library;
     const [text, setText] = useState("");
     const [note, setNote] = useState<{ text: string; failed?: boolean } | null>(null);
@@ -32,8 +48,7 @@ export function PasteGame({ library, onOpen }: Props) {
         }
     }
 
-    return <section className="card">
-        <h2>Newest game</h2>
+    return <div className="card">
         <ol className="how">
             <li>{username
                 ? <a href={`https://www.chess.com/games/archive/${encodeURIComponent(username)}`}
@@ -59,11 +74,11 @@ export function PasteGame({ library, onOpen }: Props) {
                 <button type="button" onClick={() => receive(samplePgn)}>Try a famous game</button>
             </div>
         </form>
-    </section>;
+    </div>;
 }
 
 /** Chess.com's own monthly files, a year at a time. */
-export function MonthFiles({ library }: { library: Library }) {
+function MonthFiles({ library }: { library: Library }) {
     const { username, games, addGames, profile } = library;
     const [year, setYear] = useState(now.getFullYear());
     const [note, setNote] = useState<{ text: string; failed?: boolean } | null>(null);
@@ -80,6 +95,26 @@ export function MonthFiles({ library }: { library: Library }) {
     const months = Array.from({ length: 12 }, (_, month) => `${year}/${String(month + 1).padStart(2, "0")}`)
         .filter(key => key <= monthKey(now) && (!known || known.has(key) || (copied && key > copied)));
     const firstYear = Number(profile?.months.at(-1)?.slice(0, 4)) || FIRST_YEAR;
+
+    // One button that always shows the next missing month, newest first
+    const all: string[] = [];
+    for (let at = now.getFullYear() * 12 + now.getMonth(); at >= firstYear * 12; at--) {
+        const key = `${Math.floor(at / 12)}/${String(at % 12 + 1).padStart(2, "0")}`;
+        if (!known || known.has(key) || (copied && key > copied)) all.push(key);
+    }
+    const [fetched, setFetched] = useState<string[]>(() => {
+        try { return JSON.parse(localStorage.getItem(FETCHED) || "[]"); } catch { return []; }
+    });
+    const remember = (list: string[]) => {
+        setFetched(list);
+        try { localStorage.setItem(FETCHED, JSON.stringify(list)); } catch { /* storage is off */ }
+    };
+    const link = (key: string) => `https://api.chess.com/pub/player/${encodeURIComponent(username.toLowerCase())}/games/${key}/pgn`;
+    const got = (key: string) => counts.has(key) || fetched.includes(`${username.toLowerCase()} ${key}`);
+    const next = all.find(key => !got(key));
+    const gotCount = all.filter(got).length;
+    // After the tap has opened the link, so the browser follows the right month
+    const tapped = (key: string) => setTimeout(() => remember([...new Set([...fetched, `${username.toLowerCase()} ${key}`])]), 300);
 
     async function open(files: File[]) {
         setBusy(true);
@@ -98,36 +133,44 @@ export function MonthFiles({ library }: { library: Library }) {
             : { text: `${added} new games added.` });
     }
 
-    return <section className="card">
-        <div className="section-head">
-            <h2>Your game history</h2>
-            {username && <select id="history-year" aria-label="Year" value={year}
-                onChange={event => setYear(Number(event.target.value))}>
-                {Array.from({ length: now.getFullYear() - firstYear + 1 }, (_, back) =>
-                    <option key={back}>{now.getFullYear() - back}</option>)}
-            </select>}
-        </div>
-        {username
-            ? <>
-                <p>Tap a month to download it from Chess.com. Then open the files here. You can choose several at once.</p>
-                <div className="months">{months.map(key => {
-                    const count = counts.get(key);
-                    const name = new Date(year, Number(key.slice(5)) - 1).toLocaleDateString("en-GB", { month: "short" });
-                    return <a key={key} className={count ? "button have" : "button"} target="_blank" rel="noreferrer"
-                        href={`https://api.chess.com/pub/player/${encodeURIComponent(username.toLowerCase())}/games/${key}/pgn`}>
-                        {count ? <Check size={17} /> : <Download size={17} />} {name}
-                        <small>{count ? `${count} games` : "Download"}</small></a>;
-                })}</div>
-                {!months.length && <p className="muted">You played no games in {year}.</p>}
-            </>
-            : <p>Save your Chess.com username above to get download links for every month. You can also open any PGN file.</p>}
-        {/* No file type filter: iPhones grey out .pgn files when one is set */}
-        <label className="button primary wide"><FileUp size={19} /> {busy ? "Adding games…" : "Open downloaded files"}
+    // No file type filter: iPhones grey out .pgn files when one is set
+    const picker = <label className="button wide"><FileUp size={19} /> {busy ? "Adding games…" : "Open downloaded files"}
             <input id="history-files" className="hidden" type="file" multiple disabled={busy} onChange={event => {
                 const files = [...event.target.files || []];
                 event.target.value = "";
                 if (files.length) open(files);
-            }} /></label>
+            }} /></label>;
+
+    return <div className="card">
+        {username
+            ? <>
+                <div className="step"><b>1</b><div>
+                    <p><b>Download from Chess.com</b></p>
+                    <p className="muted">Tap, come back, tap again. The button moves to the next month by itself.</p>
+                    {next
+                        ? <a className="button primary wide" target="_blank" rel="noreferrer" href={link(next)} onClick={() => tapped(next)}>
+                            <Download size={19} /> {monthName(next)}</a>
+                        : <p>You have every month.</p>}
+                    <progress value={gotCount} max={all.length} aria-label="Months downloaded" />
+                    <p className="muted">{gotCount} of {all.length} months</p>
+                    <details><summary>Choose a month yourself</summary>
+                        <select id="history-year" aria-label="Year" value={year} onChange={event => setYear(Number(event.target.value))}>
+                            {Array.from({ length: now.getFullYear() - firstYear + 1 }, (_, back) =>
+                                <option key={back}>{now.getFullYear() - back}</option>)}
+                        </select>
+                        <div className="months">{months.map(key => <a key={key} className={got(key) ? "button have" : "button"}
+                            target="_blank" rel="noreferrer" href={link(key)} onClick={() => tapped(key)}>
+                            {got(key) && <Check size={17} />} {monthName(key).slice(0, 3)}
+                            <small>{counts.has(key) ? `${counts.get(key)} games` : got(key) ? "Tapped" : "Download"}</small></a>)}</div>
+                        {!months.length && <p className="muted">You played no games in {year}.</p>}
+                        {fetched.length > 0 && <button type="button" className="link muted" onClick={() => remember([])}>Start again from the newest month</button>}
+                    </details>
+                </div></div>
+                <div className="step"><b>2</b><div>
+                    <p><b>Open the files here</b></p>
+                    <p className="muted">Select them all at once in your Downloads.</p>{picker}</div></div>
+            </>
+            : <><p>Save your Chess.com username above to download your months, or open any PGN file.</p>{picker}</>}
         {note && <p className={note.failed ? "error" : "muted"} role="status">{note.text}</p>}
-    </section>;
+    </div>;
 }

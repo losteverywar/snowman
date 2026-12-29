@@ -87,7 +87,6 @@ export function App() {
             Built on <a href="https://github.com/WintrCat/wintrchess" target="_blank" rel="noreferrer">WintrChess</a> and
             Stockfish 17. Free software under GPL-3.0. Not affiliated with Chess.com.
         </footer>
-        {!review && <nav className="bottom" aria-label="Main">{links}</nav>}
         {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
     </div>;
 }

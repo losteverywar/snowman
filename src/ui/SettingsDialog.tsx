@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { UserForm } from "./Home";
 import { boards, updateSettings, useSettings, type Settings } from "../lib/store";
 
 function Choices<T extends string | number>({ label, value, options, onChange }: {
@@ -44,6 +45,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 <button type="button" className="icon" aria-label="Close"
                     onClick={() => dialog.current?.close()}><X size={22} /></button>
             </div>
+            <section>
+                <h3>Chess.com account</h3>
+                <UserForm key={settings.username} library={settings} />
+            </section>
             <section>
                 <h3>Arrows</h3>
                 {flag("bestArrow", <><i className="key best" /> Best move</>)}
