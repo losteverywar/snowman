@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Review } from "./game";
+import type { GameInfo, Review } from "./game";
 
 export interface Settings {
     username: string;
@@ -54,22 +54,30 @@ let database: Promise<IDBDatabase> | undefined;
 
 function open() {
     return database ??= new Promise((resolve, reject) => {
-        const request = indexedDB.open("snowman", 1);
-        request.onupgradeneeded = () =>
-            request.result.createObjectStore("reviews", { keyPath: "game.id" });
+        const request = indexedDB.open("snowman", 2);
+        request.onupgradeneeded = () => {
+            const stores = request.result.objectStoreNames;
+            if (!stores.contains("reviews")) {
+                request.result.createObjectStore("reviews", { keyPath: "game.id" });
+            }
+            if (!stores.contains("games")) {
+                request.result.createObjectStore("games", { keyPath: "id" });
+            }
+        };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
     });
 }
 
 async function run<T>(
+    name: "reviews" | "games",
     mode: IDBTransactionMode,
     action: (store: IDBObjectStore) => IDBRequest<T>
 ): Promise<T | undefined> {
     try {
         const db = await open();
         return await new Promise((resolve, reject) => {
-            const request = action(db.transaction("reviews", mode).objectStore("reviews"));
+            const request = action(db.transaction(name, mode).objectStore(name));
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
         });
@@ -78,9 +86,18 @@ async function run<T>(
     }
 }
 
-export const saveReview = (review: Review) => run("readwrite", store => store.put(review));
+export const saveReview = (review: Review) => run("reviews", "readwrite", store => store.put(review));
 export const loadReview = (id: string) =>
-    run<Review>("readonly", store => store.get(id));
+    run<Review>("reviews", "readonly", store => store.get(id));
 export const loadReviews = async () =>
-    await run<Review[]>("readonly", store => store.getAll()) || [];
-export const removeReview = (id: string) => run("readwrite", store => store.delete(id));
+    await run<Review[]>("reviews", "readonly", store => store.getAll()) || [];
+export const removeReview = (id: string) => run("reviews", "readwrite", store => store.delete(id));
+
+export const saveGames = (games: GameInfo[]) => run("games", "readwrite", store => {
+    games.slice(1).forEach(game => store.put(game));
+    return store.put(games[0]);
+});
+export const loadGames = async () =>
+    (await run<GameInfo[]>("games", "readonly", store => store.getAll()) || [])
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+export const clearGames = () => run("games", "readwrite", store => store.clear());

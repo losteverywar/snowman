@@ -7,7 +7,7 @@ import { Games } from "./Games";
 import { ReviewPage } from "./ReviewPage";
 import { SettingsDialog } from "./SettingsDialog";
 
-const idFromHash = () => location.hash.match(/^#\/review\/(.+)$/)?.[1];
+const idFromHash = () => location.hash.match(/^#review-(.+)$/)?.[1];
 
 export function App() {
     const [review, setReview] = useState<Review | null>(null);
@@ -38,18 +38,18 @@ export function App() {
         const opened = saved || { game, positions: buildPositions(game.pgn) };
         if (!saved) await saveReview(opened);
         setReview(opened);
-        location.hash = `/review/${encodeURIComponent(game.id)}`;
+        location.hash = `review-${encodeURIComponent(game.id)}`;
         scrollTo(0, 0);
     }
 
     return <>
         <header className="top">
-            <a className="brand" href="#/">
+            <a className="brand" href="#games">
                 <img src="./icon.svg" alt="" width="30" height="30" />
                 Snowman
             </a>
             <nav>
-                <a href="#/" aria-current={review ? undefined : "page"}>
+                <a href="#games" aria-current={review ? undefined : "page"}>
                     <Library size={18} /> Games
                 </a>
                 <button type="button" onClick={() => setSettingsOpen(true)}>

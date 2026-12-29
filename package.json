@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:artifact": "tsc --noEmit && VITE_OFFLINE=1 vite build --outDir dist-artifact",
     "preview": "vite preview",
     "test": "vitest run"
   },

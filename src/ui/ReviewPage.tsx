@@ -258,7 +258,7 @@ export function ReviewPage({ initial }: { initial: Review }) {
     return <div className="review" style={{ "--chances": heldScore.current.chances } as CSSProperties}>
         <section className="stage" aria-label="Board">
             <div className="game-title">
-                <a className="icon" href="#/" aria-label="Back to games"><ArrowLeft size={20} /></a>
+                <a className="icon" href="#games" aria-label="Back to games"><ArrowLeft size={20} /></a>
                 <div>
                     <h1>{game.white.name} vs {game.black.name}</h1>
                     <p>{[result + (game.ending && game.ending.length < 25 && !game.ending.includes(" won")

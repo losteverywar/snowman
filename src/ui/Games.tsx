@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ChevronLeft, ChevronRight, FileUp, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileUp, Search, Trash2 } from "lucide-react";
 import { formatTimeControl, loadMonth, loadProfile, type Profile } from "../lib/chesscom";
-import { parseGame, type GameInfo, type Review, type Side } from "../lib/game";
+import { parseGames, type GameInfo, type Review, type Side } from "../lib/game";
 import { summarise } from "../lib/analysis";
-import { loadReviews, removeReview, updateSettings, useSettings } from "../lib/store";
+import {
+    clearGames, loadGames, loadReviews, removeReview, saveGames, updateSettings, useSettings
+} from "../lib/store";
 import { samplePgn } from "../lib/sample";
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -22,6 +24,22 @@ export const sideOf = (game: GameInfo, username: string): Side =>
 
 const PAGE = 25;
 
+/** Hosts such as Claude artifacts don't let a page contact Chess.com. */
+const OFFLINE = import.meta.env.VITE_OFFLINE == "1";
+
+/** The last three months, as links to Chess.com's own download. */
+function downloadLinks(username: string) {
+    const now = new Date();
+    return [0, 1, 2].map(back => {
+        const date = new Date(now.getFullYear(), now.getMonth() - back);
+        const month = `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}`;
+        return {
+            label: monthName(month),
+            url: `https://api.chess.com/pub/player/${encodeURIComponent(username.toLowerCase())}/games/${month}/pgn`
+        };
+    });
+}
+
 export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
     const { username } = useSettings();
     const [entry, setEntry] = useState(username);
@@ -31,13 +49,15 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
     const [error, setError] = useState("");
     const [attempt, setAttempt] = useState(0);
     const [reviews, setReviews] = useState<Review[]>([]);
-    const [filters, setFilters] = useState({ time: "", result: "", side: "", search: "" });
-    const [shown, setShown] = useState(PAGE);
+    const [imported, setImported] = useState<GameInfo[]>([]);
 
-    useEffect(() => { loadReviews().then(setReviews); }, []);
+    useEffect(() => { 
+        loadReviews().then(setReviews);
+        loadGames().then(setImported);
+    }, []);
 
     useEffect(() => {
-        if (!username) return;
+        if (!username || OFFLINE) return;
         let current = true;
         setProfile(null);
         setGames(null);
@@ -57,7 +77,6 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
         let current = true;
         setGames(null);
         setError("");
-        setShown(PAGE);
         loadMonth(profile.username, month)
             .then(loaded => current && setGames(loaded))
             .catch(reason => current && setError(message(reason)));
@@ -71,21 +90,6 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
             black: summarise(review.positions, "black").accuracy
         }])), [reviews]);
 
-    const visible = (games || []).filter(game => {
-        const side = sideOf(game, username);
-        const outcome = game.result == "draw" ? "draw" : game.result == side ? "win" : "loss";
-        const opponent = side == "white" ? game.black : game.white;
-        return (!filters.time || game.timeClass == filters.time)
-            && (!filters.result || outcome == filters.result)
-            && (!filters.side || side == filters.side)
-            && `${opponent.name} ${game.opening || ""}`.toLowerCase()
-                .includes(filters.search.trim().toLowerCase());
-    });
-    const filter = (change: Partial<typeof filters>) => {
-        setFilters({ ...filters, ...change });
-        setShown(PAGE);
-    };
-
     function submit(event: FormEvent) {
         event.preventDefault();
         const name = entry.trim().replace(/^@/, "");
@@ -93,6 +97,12 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
         setEntry(name);
         updateSettings({ username: name });
         setAttempt(attempt + 1);
+    }
+
+    async function addGames(games: GameInfo[]) {
+        const merged = new Map([...imported, ...games].map(game => [game.id, game]));
+        setImported([...merged.values()].sort((a, b) => (b.date || "").localeCompare(a.date || "")));
+        await saveGames(games);
     }
 
     const position = profile ? profile.months.indexOf(month) : -1;
@@ -109,6 +119,8 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
                         : username || "Review your chess games"}</h1>
                     <p>{profile
                         ? profile.name || "Chess.com player"
+                        : OFFLINE
+                            ? "Bring in your Chess.com games, and Stockfish checks every move."
                         : username
                             ? error ? "Profile not loaded" : "Loading your Chess.com profile…"
                             : "Enter your Chess.com username to see your games."}</p>
@@ -119,7 +131,7 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
                 <div className="field">
                     <input id="username" value={entry} autoComplete="off" autoCapitalize="none"
                         spellCheck={false} onChange={event => setEntry(event.target.value)} />
-                    <button className="primary">{username ? "Update" : "Load games"}</button>
+                    <button className="primary">{username ? "Update" : OFFLINE ? "Save" : "Load games"}</button>
                 </div>
             </form>
             {profile && profile.ratings.length > 0 && <dl className="ratings">
@@ -136,7 +148,7 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
             <button type="button" className="link" onClick={() => setAttempt(attempt + 1)}>Try again</button>
         </p>}
 
-        {username && !error && <section>
+        {username && !OFFLINE && !error && <section>
             <div className="section-head">
                 <h2>Chess.com games</h2>
                 {profile && month && <div className="months">
@@ -151,44 +163,35 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
                         onClick={() => setMonth(profile.months[position - 1])}><ChevronRight /></button>
                 </div>}
             </div>
-            <div className="filters">
-                <label className="search"><Search size={18} />
-                    <input aria-label="Search opponent or opening" placeholder="Opponent or opening"
-                        value={filters.search} onChange={event => filter({ search: event.target.value })} />
-                </label>
-                <select aria-label="Time control" value={filters.time}
-                    onChange={event => filter({ time: event.target.value })}>
-                    <option value="">All time controls</option><option value="rapid">Rapid</option>
-                    <option value="blitz">Blitz</option><option value="bullet">Bullet</option>
-                    <option value="daily">Daily</option>
-                </select>
-                <select aria-label="Result" value={filters.result}
-                    onChange={event => filter({ result: event.target.value })}>
-                    <option value="">All results</option><option value="win">Won</option>
-                    <option value="draw">Drawn</option><option value="loss">Lost</option>
-                </select>
-                <select aria-label="Colour" value={filters.side}
-                    onChange={event => filter({ side: event.target.value })}>
-                    <option value="">Both colours</option><option value="white">White</option>
-                    <option value="black">Black</option>
-                </select>
-            </div>
-            {!games
-                ? <p className="empty" role="status">Loading games…</p>
-                : visible.length
-                    ? <GameTable games={visible.slice(0, shown)} username={username}
-                        accuracies={accuracies} onOpen={onOpen} />
-                    : <p className="empty">{games.length
-                        ? "No games match these filters."
-                        : "No standard chess games in this month."}</p>}
-            {visible.length > shown && <button type="button" className="more"
-                onClick={() => setShown(shown + PAGE)}>
-                Show more ({visible.length - shown} left)
-            </button>}
+            {games
+                ? <GameList key={month} games={games} username={username}
+                    accuracies={accuracies} onOpen={onOpen} />
+                : <p className="empty" role="status">Loading games…</p>}
+        </section>}
+
+        {OFFLINE && username && <section>
+            <div className="section-head"><h2>Get your Chess.com games</h2></div>
+            <ol className="steps">
+                <li><p><b>Download a month.</b> The link opens Chess.com. Save the file, then come back here.</p>
+                    <div className="row">{downloadLinks(username).map(({ label, url }) =>
+                        <a className="button" key={url} href={url} target="_blank" rel="noreferrer">
+                            <Download size={18} /> {label}</a>)}</div></li>
+                <li><p><b>Open the file.</b> On a phone, look in Downloads.</p>
+                    <OpenFile primary onOpen={onOpen} onImport={addGames} /></li>
+            </ol>
+        </section>}
+
+        {imported.length > 0 && <section>
+            <div className="section-head"><h2>Imported games</h2>
+                <button type="button" onClick={async () => {
+                    await clearGames();
+                    setImported([]);
+                }}>Clear list</button></div>
+            <GameList games={imported} username={username} accuracies={accuracies} onOpen={onOpen} />
         </section>}
 
         <div className="split">
-            <PgnForm onOpen={onOpen} />
+            <PgnForm onOpen={onOpen} onImport={addGames} />
             <section>
                 <div className="section-head"><h2>Saved reviews</h2></div>
                 {accuracies.size
@@ -214,12 +217,68 @@ export function Games({ onOpen }: { onOpen: (game: GameInfo) => void }) {
     </div>;
 }
 
-function GameTable({ games, username, accuracies, onOpen }: {
+interface ListProps {
     games: GameInfo[];
     username: string;
     accuracies: Map<string, Record<Side, number | undefined>>;
     onOpen: (game: GameInfo) => void;
-}) {
+}
+
+function GameList({ games, username, accuracies, onOpen }: ListProps) {
+    const [filters, setFilters] = useState({ time: "", result: "", side: "", search: "" });
+    const [shown, setShown] = useState(PAGE);
+    const visible = games.filter(game => {
+        const side = sideOf(game, username);
+        const outcome = game.result == "draw" ? "draw" : game.result == side ? "win" : "loss";
+        const opponent = side == "white" ? game.black : game.white;
+        return (!filters.time || game.timeClass == filters.time)
+            && (!filters.result || outcome == filters.result)
+            && (!filters.side || side == filters.side)
+            && `${opponent.name} ${game.opening || ""}`.toLowerCase()
+                .includes(filters.search.trim().toLowerCase());
+    });
+    const filter = (change: Partial<typeof filters>) => {
+        setFilters({ ...filters, ...change });
+        setShown(PAGE);
+    };
+
+    return <>
+            <div className="filters">
+                <label className="search"><Search size={18} />
+                    <input aria-label="Search opponent or opening" placeholder="Opponent or opening"
+                        value={filters.search} onChange={event => filter({ search: event.target.value })} />
+                </label>
+                <select aria-label="Time control" value={filters.time}
+                    onChange={event => filter({ time: event.target.value })}>
+                    <option value="">All time controls</option><option value="rapid">Rapid</option>
+                    <option value="blitz">Blitz</option><option value="bullet">Bullet</option>
+                    <option value="daily">Daily</option>
+                </select>
+                <select aria-label="Result" value={filters.result}
+                    onChange={event => filter({ result: event.target.value })}>
+                    <option value="">All results</option><option value="win">Won</option>
+                    <option value="draw">Drawn</option><option value="loss">Lost</option>
+                </select>
+                <select aria-label="Colour" value={filters.side}
+                    onChange={event => filter({ side: event.target.value })}>
+                    <option value="">Both colours</option><option value="white">White</option>
+                    <option value="black">Black</option>
+                </select>
+            </div>
+            {visible.length
+                    ? <GameTable games={visible.slice(0, shown)} username={username}
+                        accuracies={accuracies} onOpen={onOpen} />
+                    : <p className="empty">{games.length
+                        ? "No games match these filters."
+                        : "No standard chess games in this month."}</p>}
+            {visible.length > shown && <button type="button" className="more"
+                onClick={() => setShown(shown + PAGE)}>
+                Show more ({visible.length - shown} left)
+            </button>}
+    </>;
+}
+
+function GameTable({ games, username, accuracies, onOpen }: ListProps) {
     return <table className="games">
         <thead><tr>
             <th>Result</th><th>Opponent</th><th>Opening</th><th>Time</th><th>Date</th>
@@ -247,13 +306,54 @@ function GameTable({ games, username, accuracies, onOpen }: {
     </table>;
 }
 
-function PgnForm({ onOpen }: { onOpen: (game: GameInfo) => void }) {
+interface ImportProps {
+    onOpen: (game: GameInfo) => void;
+    onImport: (games: GameInfo[]) => void;
+}
+
+/** One game opens straight away; several go into the list. */
+function receive(text: string, { onOpen, onImport }: ImportProps) {
+    const games = parseGames(text);
+    if (!games.length) throw new Error("No standard chess games were found in this file.");
+    if (games.length == 1) onOpen(games[0]);
+    else onImport(games);
+}
+
+function OpenFile({ primary, ...props }: ImportProps & { primary?: boolean }) {
+    const [note, setNote] = useState<{ text: string; failed?: boolean } | null>(null);
+
+    // No file type filter: iPhones grey out .pgn files when one is set
+    return <>
+        <label className={primary ? "button primary" : "button"}><FileUp size={18} /> Open file
+            <input className="hidden" type="file" onChange={async event => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                try {
+                    receive(await file.text(), {
+                        ...props,
+                        onImport: games => {
+                            props.onImport(games);
+                            setNote({ text: `${games.length} games added below.` });
+                        }
+                    });
+                } catch (reason) {
+                    setNote({ text: message(reason), failed: true });
+                }
+            }} />
+        </label>
+        {note && <p className={note.failed ? "error" : "muted"} role="status">{note.text}</p>}
+    </>;
+}
+
+function PgnForm({ onOpen, onImport }: ImportProps) {
     const [pgn, setPgn] = useState("");
     const [error, setError] = useState("");
 
     function open(text: string) {
         try {
-            onOpen(parseGame(text));
+            receive(text, { onOpen, onImport });
+            setPgn("");
         } catch (reason) {
             setError(message(reason));
         }
@@ -268,14 +368,7 @@ function PgnForm({ onOpen }: { onOpen: (game: GameInfo) => void }) {
             {error && <p className="error" role="alert">{error}</p>}
             <div className="row">
                 <button className="primary" disabled={!pgn.trim()}>Review game</button>
-                <label className="button"><FileUp size={18} /> Open file
-                    <input className="hidden" type="file" accept=".pgn,.txt"
-                        onChange={async event => {
-                            const file = event.target.files?.[0];
-                            event.target.value = "";
-                            if (file) open(await file.text());
-                        }} />
-                </label>
+                <OpenFile onOpen={onOpen} onImport={onImport} />
                 <button type="button" onClick={() => open(samplePgn)}>Try a famous game</button>
             </div>
         </form>

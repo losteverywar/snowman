@@ -4,7 +4,7 @@ import { parseInfo, terminalLines } from "../src/engine/engine";
 import { classifyPositions } from "../src/engine/review";
 import { explain, formatEvaluation, whiteChances } from "../src/lib/analysis";
 import { formatTimeControl, toGame } from "../src/lib/chesscom";
-import { buildPositions, openingFromUrl, parseGame } from "../src/lib/game";
+import { buildPositions, openingFromUrl, parseGame, parseGames } from "../src/lib/game";
 import { samplePgn } from "../src/lib/sample";
 
 const cp = (fen: string, score: number, pv: string) =>
@@ -21,6 +21,28 @@ describe("games", () => {
     it("rejects text that is not a game", () => {
         expect(() => parseGame("hello")).toThrow();
         expect(() => parseGame("")).toThrow();
+    });
+
+    it("reads a Chess.com file with several games, newest first", () => {
+        const game = (white: string, day: string, extra = "") => `[Event "Live Chess"]
+[White "${white}"]
+[Black "Ben"]
+[Result "1-0"]
+${extra}[UTCDate "2026.12.${day}"]
+[UTCTime "10:00:00"]
+[TimeControl "180+2"]
+[Termination "${white} won by resignation"]
+
+1. e4 {[%clk 0:03:01]} 1... e5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:59]} 1-0
+`;
+        const games = parseGames([
+            game("Anna", "01"), game("Cara", "05"), game("Dina", "07", '[Variant "Chess960"]\n')
+        ].join("\n"));
+        expect(games.map(entry => entry.white.name)).toEqual(["Cara", "Anna"]);
+        expect(games[0]).toMatchObject({
+            ending: "Resignation", timeClass: "blitz", date: "2026-12-05T10:00:00Z"
+        });
+        expect(buildPositions(games[0].pgn)).toHaveLength(4);
     });
 
     it("reads clocks", () => {

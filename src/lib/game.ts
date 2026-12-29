@@ -71,8 +71,39 @@ export function parseGame(pgn: string): GameInfo {
     if (board.history().length == 0) {
         throw new Error("There are no moves in this PGN.");
     }
+    return fromHeaders(board.getHeaders(), pgn);
+}
 
-    const headers = board.getHeaders();
+/** Reads a file of one or more games. Moves are checked when a game is opened. */
+export function parseGames(text: string): GameInfo[] {
+    const parts = text.replace(/\r/g, "").trim().split(/\n\s*\n(?=\[)/);
+    if (parts.length == 1) return [parseGame(text)];
+
+    return parts.flatMap(pgn => {
+        const headers = Object.fromEntries(
+            [...pgn.matchAll(/^\[(\w+) "(.*)"\]$/gm)].map(match => [match[1], match[2]])
+        );
+        const variant = headers.Variant && !/^(standard|from position)$/i.test(headers.Variant);
+        return variant || !/^1\./m.test(pgn) ? [] : fromHeaders(headers, pgn);
+    }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+}
+
+function timeClass(control?: string) {
+    if (!control) return undefined;
+    if (control.startsWith("1/")) return "daily";
+    const [base, increment = 0] = control.split("+").map(Number);
+    const total = base + increment * 40;
+    if (!(total > 0)) return undefined;
+    return total < 180 ? "bullet" : total < 600 ? "blitz" : "rapid";
+}
+
+/** "Anna won by resignation" becomes "Resignation". */
+function shortEnding(text?: string) {
+    const ending = text?.match(/(?:won|drawn) (?:by|on) (.+?)\.?$/)?.[1];
+    return ending ? ending[0].toUpperCase() + ending.slice(1) : undefined;
+}
+
+function fromHeaders(headers: Record<string, string>, pgn: string): GameInfo {
     const value = (name: string) => {
         const text = headers[name];
         return text && !/^[?.]+$/.test(text) ? text : undefined;
@@ -93,9 +124,12 @@ export function parseGame(pgn: string): GameInfo {
             rating: Number(value("BlackElo")) || undefined
         },
         result: results[headers.Result || ""] || "unknown",
-        ending: value("Termination"),
+        ending: shortEnding(value("Termination")),
+        timeClass: timeClass(value("TimeControl")),
         timeControl: value("TimeControl"),
-        date: (value("UTCDate") || value("Date"))?.replace(/\./g, "-"),
+        date: value("UTCDate") && value("UTCTime")
+            ? `${value("UTCDate")!.replace(/\./g, "-")}T${value("UTCTime")}Z`
+            : (value("UTCDate") || value("Date"))?.replace(/\./g, "-"),
         url: value("Link"),
         opening: value("Opening") || openingFromUrl(value("ECOUrl"))
     };
