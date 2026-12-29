@@ -24,6 +24,11 @@ npm run dev
 Then open the address it prints. `npm run build` creates a static site in `dist/`
 that any web host can serve. `npm test` runs the tests.
 
+## Put it online
+
+Every push to `main` publishes the app with GitHub Pages. Switch it on once under
+Settings > Pages > Source > GitHub Actions.
+
 ## Credits and license
 
 The move rating code in `src/core`, the sounds and the packaged engine come from
