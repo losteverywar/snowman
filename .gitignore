@@ -23,3 +23,7 @@
 /app/Config/core.php
 /app/Config/database.php
 /vendors/*
+
+# Gym Guide site: the 3D library lives here and must be committed
+!/vendor/
+!/vendor/**

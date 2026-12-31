@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gym Guide | Click a muscle, get the exercises</title><meta name="description" content="850 exercises on a 3D body, with the gear you need, a dumbbell picker, a progress chart and a plan for your week. Free.">
+<!-- address of the site: change it here if the final name is different -->
+<link rel="canonical" href="https://thegymguide.github.io/"><meta property="og:type" content="website"><meta property="og:site_name" content="Gym Guide"><meta property="og:url" content="https://thegymguide.github.io/"><meta property="og:title" content="Gym Guide | Click a muscle, get the exercises"><meta property="og:description" content="850 exercises on a 3D body, with the gear you need, a dumbbell picker, a progress chart and a plan for your week. Free."><meta property="og:image" content="https://thegymguide.github.io/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A 3D body with red muscles, the chest highlighted, and a list of chest exercises"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#121514">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml"><link rel="icon" href="img/icon-64.png" sizes="64x64" type="image/png"><link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2"></head><body>
+<h1 class="sr">Exercises for every muscle</h1>
+<header><a class="logo" href="./" aria-label="Gym Guide, home"><img src="img/logo.svg" alt="" width="46" height="38"><span>Gym Guide</span></a><button id="meals" class="text">Meals</button><button id="kcal" class="text">Calories</button><button id="fit" class="text">Dumbbells<svg class="lk" viewBox="0 0 12 14" role="img" aria-label="locked"><path d="M3.2 6V4.2a2.8 2.8 0 0 1 5.6 0V6"/><rect x="1.2" y="6" width="9.6" height="7" rx="1.8"/></svg></button><button id="prog" class="text">Progress<svg class="lk" viewBox="0 0 12 14" role="img" aria-label="locked"><path d="M3.2 6V4.2a2.8 2.8 0 0 1 5.6 0V6"/><rect x="1.2" y="6" width="9.6" height="7" rx="1.8"/></svg></button><button id="week" class="text">My week<svg class="lk" viewBox="0 0 12 14" role="img" aria-label="locked"><path d="M3.2 6V4.2a2.8 2.8 0 0 1 5.6 0V6"/><rect x="1.2" y="6" width="9.6" height="7" rx="1.8"/></svg></button></header>
+<svg id="lead" aria-hidden="true"><path/><circle r="4"/></svg>
+<main>
+<section class="stage" aria-label="Body">
+ <div class="fig"><img class="still" src="img/still.webp" alt=""><canvas id="stage" tabindex="0" role="img" aria-label="3D body. Drag or use the arrow keys to turn it, scroll, pinch or use + and - to zoom, press a muscle to see its exercises. The muscle menu does the same."></canvas></div>
+ <p id="joke" role="status"></p>
+ <div class="controls"><div id="views" role="group" aria-label="Turn the body"><button class="text" data-a="0">Front</button><button class="text" data-a="-1.5708">Side</button><button class="text" data-a="3.14159">Back</button><button class="text" id="skip" aria-pressed="false">Skip leg day</button><button class="text" id="move">Pause</button></div>
+ <div id="zoom" role="group" aria-label="Zoom"><button class="text" data-z="-1" aria-label="Zoom out" disabled>&minus;</button><button class="text" data-z="1" aria-label="Zoom in">+</button></div></div>
+</section>
+<section class="panel" aria-label="Exercises">
+ <div class="head"><label class="title"><span class="sr">Muscle</span><select id="muscle"></select></label><button id="show" class="show" aria-pressed="false" hidden>Show the move</button></div>
+ <div class="seg" id="mode" role="group" aria-label="Part of the workout"><button data-v="warm">Warm-up</button><button data-v="train">Exercises</button><button data-v="stretch">Stretch</button></div>
+ <div class="seg" id="kit" role="group" aria-label="Equipment"><button data-v="0">Bodyweight</button><button data-v="1">Dumbbells</button><button data-v="2">Full gym</button></div>
+ <div id="list"></div>
+ <button id="build" class="cta">Build my week</button>
+</section>
+</main>
+<dialog id="plan" aria-labelledby="pt"><div class="bar"><h2 id="pt">Your week</h2><button id="close" class="text">Close</button></div>
+ <div class="opts">
+  <div><span>Days a week</span><div class="seg" data-o="days"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+  <div><span>What you have</span><div class="seg" data-o="kit"><button data-v="0">Bodyweight</button><button data-v="1">Dumbbells</button><button data-v="2">Full gym</button></div></div>
+  <div><span>Goal</span><div class="seg" data-o="goal"><button data-v="muscle">Muscle</button><button data-v="strength">Strength</button><button data-v="fit">Get fit</button></div></div>
+ </div>
+ <p class="note" id="note"></p><div id="days"></div>
+ <div class="foot"><button id="print" class="cta">Print it</button><button id="copy" class="text">Copy as text</button></div>
+ <p class="note">Saved in this browser. Equipment pictures are AI-generated. General training info, not medical advice. If something hurts, stop.</p>
+</dialog>
+<dialog id="fitd" aria-labelledby="ft"><div class="bar"><h2 id="ft">Pick your dumbbells</h2><button class="text shut">Close</button></div>
+ <div class="opts">
+  <div><span>Units</span><div class="seg" data-u><button data-v="lb">US (lb, ft)</button><button data-v="kg">Metric (kg, cm)</button></div></div>
+  <div><span>Strength table</span><div class="seg" data-f="sex"><button data-v="m">Men</button><button data-v="f">Women</button></div></div>
+  <div><span>Experience</span><div class="seg" data-f="lvl"><button data-v="0">New</button><button data-v="1">Months</button><button data-v="2">A year +</button></div></div>
+ </div>
+ <div class="nums" id="nums"></div>
+ <div id="fitout" aria-live="polite"></div>
+</dialog>
+<dialog id="cald" aria-labelledby="ct"><div class="bar"><h2 id="ct">How much to eat a day</h2><button class="text shut">Close</button></div>
+ <div class="calc"><div>
+  <div class="opts">
+   <div><span>Units</span><div class="seg" data-u><button data-v="lb">US (lb, ft)</button><button data-v="kg">Metric (kg, cm)</button></div></div>
+   <div><span>Formula for</span><div class="seg" data-c="sex"><button data-v="m">Men</button><button data-v="f">Women</button></div></div>
+   <div><span>Goal</span><div class="seg" data-c="aim"><button data-v="lose">Lose fat</button><button data-v="keep">Stay the same</button><button data-v="gain">Build muscle</button></div></div>
+   <div><span>Training a week</span><div class="seg" data-c="act"><button data-v="0">None</button><button data-v="1">1-3 days</button><button data-v="2">3-5 days</button><button data-v="3">6-7 days</button></div></div>
+  </div>
+  <div class="nums" id="cnums"></div></div>
+  <div id="calout" aria-live="polite"></div></div>
+</dialog>
+<dialog id="progd" aria-labelledby="prt"><div class="bar"><h2 id="prt">Progress</h2><button class="text shut">Close</button></div>
+ <div class="opts"><div><span>Units</span><div class="seg" data-u><button data-v="lb">US (lb)</button><button data-v="kg">Metric (kg)</button></div></div>
+  <label class="add"><span>Write a set for</span><select id="logsel"></select></label></div>
+ <div id="logs"></div>
+ <p class="note">Your numbers stay in this browser. Clearing its data deletes them.</p>
+</dialog>
+<dialog id="food" aria-labelledby="fdt"><div class="bar"><h2 id="fdt">Meals from food you like</h2><button class="text shut">Close</button></div>
+ <div class="kitchen">
+  <section class="likes" aria-label="Foods you like"><div class="likebar"><p>Tap what you like</p><button class="text" id="clear">Clear</button></div><div id="foods"></div></section>
+  <section class="dishes" aria-label="Meals you can make">
+   <div id="mine"></div>
+   <div class="opts"><div><span>Portion</span><div class="seg" id="size"><button data-v="light">Light</button><button data-v="regular">Regular</button><button data-v="big">Big</button></div></div>
+    <div><span>Units</span><div class="seg" data-u><button data-v="lb">US (oz)</button><button data-v="kg">Metric (g)</button></div></div></div>
+   <div class="seg" id="type" role="group" aria-label="Kind of meal"><button data-v="all">All</button><button data-v="breakfast">Breakfast</button><button data-v="main">Lunch and dinner</button><button data-v="snack">Snacks</button></div>
+   <p id="found" role="status"></p><div id="menu"></div>
+   <p class="note">Numbers are for one portion, counted from USDA food data. Weights are raw or dry unless the food is canned. General info, not medical advice. Check the ingredients if you have an allergy.</p>
+  </section>
+ </div>
+ <button id="jump" class="cta" hidden></button>
+</dialog>
+<dialog id="gate" aria-labelledby="gt"><button id="gx" class="text">Close</button>
+ <form id="gf" novalidate><div id="peek" hidden><img alt=""></div><h2 id="gt">Open the details</h2>
+  <p id="gw"></p><p>It is free. Copy the link to our newest X post, about which countries survive a nuclear war. Paste it here, follow the author, and the whole site opens.</p>
+  <input id="gi" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://x.com/..." aria-label="Link to the X post" aria-describedby="ge">
+  <p id="ge" role="alert"></p><button class="cta">Continue</button>
+  <p class="note"><a id="gp" target="_blank" rel="noopener">Find the post</a>, press Share, then Copy link.</p></form>
+ <div id="gs" hidden><h2 id="gh" tabindex="-1">Follow to open</h2>
+  <p>The link works. Follow <span id="gu"></span> on X, then come back to this tab.</p>
+  <a id="gl" class="cta" target="_blank" rel="noopener"></a><button id="gd" class="text" hidden>I followed, open it</button></div>
+</dialog>
+<script type="module" src="app.js?v=5"></script></body></html>
